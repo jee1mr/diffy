@@ -61,5 +61,5 @@ export function reviewApi() {
       catch (error) { send(400, { error: error.message.includes('Command failed') ? 'Unable to read this Git repository or base branch. Check the path and branch, then try again.' : error.message }); }
     });
   };
-  return { name: 'local-review-api', configureServer(server) { server.middlewares.use(middleware); }, configurePreviewServer(server) { server.middlewares.use(middleware); } };
+  return { name: 'diffy-api', configureServer(server) { server.middlewares.use(middleware); }, configurePreviewServer(server) { server.middlewares.use(middleware); } };
 }

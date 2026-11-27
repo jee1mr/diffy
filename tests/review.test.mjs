@@ -35,7 +35,7 @@ test('empty, binary, rename-only, deleted and spaced filenames', () => {
 });
 
 test('real Git comparisons preserve staged, unstaged, untracked, and branch changes', async () => {
-  const repo = await mkdtemp(join(tmpdir(), 'local-review-test-'));
+  const repo = await mkdtemp(join(tmpdir(), 'diffy-test-'));
   const git = (...args) => execFileSync('git', args, { cwd: repo, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
   try {
     git('init', '-b', 'main'); git('config', 'user.email', 'test@example.invalid'); git('config', 'user.name', 'Review Test');
@@ -58,7 +58,7 @@ test('real Git comparisons preserve staged, unstaged, untracked, and branch chan
 });
 
 test('repository without a first commit renders each working file once', async () => {
-  const repo = await mkdtemp(join(tmpdir(), 'local-review-unborn-'));
+  const repo = await mkdtemp(join(tmpdir(), 'diffy-unborn-'));
   try {
     execFileSync('git', ['init', '-b', 'main'], { cwd: repo, stdio: 'ignore' });
     await writeFile(join(repo, 'first.txt'), 'staged\n');

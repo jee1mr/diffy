@@ -1,16 +1,18 @@
-# Local Review
+# Diffy
 
 A GitHub-style diff viewer for reviewing local Git changes before opening a pull request. Built with GitHub's Primer CSS and Octicons.
 
 Review staged, unstaged, and branch changes, leave inline comments, and export feedback as Markdown. No GitHub account is required.
+
+**[Open Diffy](https://jeevanmr.com/diffy/)** to import a `.diff` or `.patch` file, review changes, and export feedback entirely in your browser. Run the app locally to open Git repositories directly.
 
 ## Run
 
 Requires Node.js 22 or newer, npm, and Git.
 
 ```sh
-git clone https://github.com/jee1mr/local-review.git
-cd local-review
+git clone https://github.com/jee1mr/diffy.git
+cd diffy
 npm ci
 npm run dev
 ```
@@ -57,3 +59,15 @@ npm run preview  # Production bundle + local Git API
 Stop the dev server before preview, since both use port 4174. Static hosting supports imported patches, but opening a local repository requires the Node server.
 
 To use an installed Google Chrome instead of Chromium, run `PLAYWRIGHT_CHANNEL=chrome npm run test:e2e`. Browser screenshots and reports are written to the ignored `test-results/` and `playwright-report/` folders. GitHub Actions runs the unit tests, production build, and browser tests on each push and pull request.
+
+## GitHub Pages
+
+Pushes to `main` publish the static app to **https://jeevanmr.com/diffy/** after the local and static browser tests pass. The custom domain is inherited from the account's main GitHub Pages site.
+
+```sh
+npm run build:pages
+npm run test:pages  # Requires the test browser; supports PLAYWRIGHT_CHANNEL=chrome
+npm run preview:pages
+```
+
+Open **http://127.0.0.1:4175/diffy/** to preview the hosted version. Imported files, comments, and exports are processed in your browser. The hosted app does not have access to local Git repositories.

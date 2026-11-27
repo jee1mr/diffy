@@ -36,6 +36,7 @@ import { demo } from './demo.js';
 import './style.css';
 
 const $ = (q, root = document) => root.querySelector(q);
+const isStatic = import.meta.env.MODE === 'pages';
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const icon = (name, size = 16) => (icons[name] || '').replace('<svg ', `<svg class="octicon octicon-${name}" aria-hidden="true" `).replace(/width="[^"]*"/, `width="${size}"`).replace(/height="[^"]*"/, `height="${size}"`);
 const read = (key, fallback) => { try { return JSON.parse(localStorage.getItem(key)) ?? fallback; } catch { return fallback; } };
@@ -58,7 +59,7 @@ function stats(file) { return `<span class="diff-stats"><span class="addition">+
 function render() {
   const additions = files.reduce((n, f) => n + f.added, 0), deletions = files.reduce((n, f) => n + f.removed, 0);
   app.innerHTML = `
-    <header class="global-header"><div class="brand-mark">${icon('git-pull-request', 22)}</div><button class="brand" data-action="files">Local Review</button><span class="header-divider"></span><span class="header-description">A second look, before the pull request.</span><div class="header-right"><span class="local-status">${icon('lock', 14)} Local only</span>${btn('Open repository', 'open', 'repo') }<button class="avatar" title="Your local review">Y</button></div></header>
+    <header class="global-header"><div class="brand-mark">${icon('git-pull-request', 22)}</div><button class="brand" data-action="files">Diffy</button><span class="header-divider"></span><span class="header-description">A second look, before the pull request.</span><div class="header-right"><span class="local-status">${icon('lock', 14)} Local only</span>${btn('Open repository', 'open', 'repo') }<button class="avatar" title="Your local review">Y</button></div></header>
     <main class="page"><section class="review-heading"><div class="breadcrumb">${icon('repo', 17)}<span>${source.demo ? 'example' : source.imported ? 'imported' : 'local'}</span><span class="slash">/</span><strong>${esc(source.name)}</strong><span class="Label">${source.demo ? 'Demo repository' : source.imported ? 'Imported patch' : 'Local repository'}</span></div>
     <div class="title-row"><h1>Review your changes</h1><div class="title-actions">${btn('Import diff', 'import', 'upload')}${btn('Review changes <span class="button-count">' + commentCount() + '</span>', 'review', '', 'btn-primary')}</div></div>
     <div class="comparison"><span class="draft-badge">${icon('git-pull-request-draft')} Draft review</span><span class="comparison-description">${source.demo ? 'Previewing example changes in' : 'Reviewing'} </span><button class="branch-pill" data-action="compare" title="Change comparison">${icon('git-branch', 14)} ${esc(source.mode === 'branch' ? source.base : 'HEAD')}${icon('triangle-down', 12)}</button><span class="branch-arrow">←</span><span class="branch-pill branch-target">${icon('git-branch', 14)} ${esc(source.mode === 'branch' ? source.branch : modeLabel(source.mode))}</span><span class="muted comparison-note">${source.demo ? 'Try it out, or open your own repository.' : source.imported ? 'Comments stay in this browser.' : 'No pull request needed.'}</span></div>
@@ -156,9 +157,14 @@ function dialog(title, body, cls = '') {
 }
 function closeDialog() { $('dialog')?.close(); $('#dialog-root').innerHTML = ''; previousFocus?.isConnected && previousFocus.focus(); }
 function openRepo() {
+  if (isStatic) {
+    dialog('Review a local repository', `<div class="dialog-body"><p>This online version reviews imported diff files. Create a patch in your repository, then choose <strong>Import diff</strong>.</p><div class="command-example">git diff HEAD &gt; changes.diff</div><p class="field-hint">To browse staged, unstaged, or branch changes directly, <a href="https://github.com/jee1mr/diffy#run">run Diffy on your machine</a>.</p><div class="dialog-footer">${btn('Close', 'close-dialog')}${btn('Import diff', 'import', 'upload', 'btn-primary')}</div></div>`);
+    return;
+  }
   dialog('Open a local repository', `<form id="repo-form" class="dialog-body"><p class="muted">Review changes directly from a Git repository on this machine.</p><label class="field-label" for="repo-path">Repository path</label><input class="form-control full-width" id="repo-path" name="repo" placeholder="/Users/you/projects/my-app" value="${esc(source.demo || source.imported ? '' : source.repo)}" required autofocus><p class="field-hint">Use the absolute path to your project folder.</p><label class="field-label" for="repo-mode">Compare</label><select id="repo-mode" name="mode" class="form-select full-width"><option value="working">All local changes against HEAD</option><option value="staged">Staged changes</option><option value="unstaged">Unstaged and untracked changes</option><option value="branch">Current branch against a base branch</option></select><label class="field-label" for="base-branch">Base branch <span class="muted">(for branch comparison)</span></label><input class="form-control full-width" id="base-branch" name="base" value="main"><div id="repo-error" role="alert"></div><div class="dialog-footer">${btn('Cancel', 'close-dialog')}<button type="submit" class="btn btn-primary">Open repository</button></div></form>`);
 }
 async function loadRepo(options, fromDialog = false) {
+  if (isStatic) return openRepo();
   if (busy) return;
   busy = true;
   if (fromDialog) { $('#repo-error').textContent = ''; $('#repo-form button[type=submit]').disabled = true; $('#repo-form button[type=submit]').textContent = 'Opening…'; }
