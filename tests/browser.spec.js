@@ -1,0 +1,95 @@
+import { test, expect } from '@playwright/test';
+
+test('review workflow, persistent comments, filtering, import, export and responsive layout', async ({ page }, testInfo) => {
+  const errors = []; page.on('pageerror', e => errors.push(e.message));
+  await page.setViewportSize({ width: 1440, height: 1000 });
+  await page.goto('/');
+  await expect(page.locator('.file-box')).toHaveCount(6);
+  await page.screenshot({ path: testInfo.outputPath('desktop.png'), fullPage: false });
+  await page.getByRole('button', { name: 'Comment on src/lib/api.ts new line 2', exact: true }).click({ force: true });
+  await page.getByRole('textbox', { name: 'Comment', exact: true }).fill('Should we preserve a caller-provided AbortSignal?');
+  await page.getByRole('button', { name: 'Add review comment', exact: true }).click();
+  await expect(page.locator('.comment-body')).toHaveText('Should we preserve a caller-provided AbortSignal?');
+  await page.reload();
+  await expect(page.locator('.comment-body')).toHaveText('Should we preserve a caller-provided AbortSignal?');
+  await page.getByRole('button', { name: 'Reply', exact: true }).click();
+  await page.getByRole('textbox', { name: 'Reply', exact: true }).fill('Use AbortSignal.any to combine both signals.');
+  await page.getByRole('button', { name: 'Add reply', exact: true }).click();
+  await expect(page.locator('.reply')).toContainText('AbortSignal.any');
+  await page.getByRole('button', { name: 'Resolve conversation', exact: true }).click();
+  await expect(page.locator('.comment-card')).toHaveClass(/resolved/);
+  await page.locator('[data-viewed]').first().check();
+  await expect(page.locator('.tab-meta')).toContainText('1 / 6');
+  await page.getByLabel('Hide viewed').check();
+  await expect(page.locator('.file-box')).toHaveCount(5);
+  await page.getByLabel('Hide viewed').uncheck();
+  await expect(page.locator('.file-box').first().locator('.diff-table')).toHaveCount(0);
+  await page.locator('[data-viewed]').first().uncheck();
+  await page.getByRole('button', { name: 'Unified', exact: true }).click();
+  await expect(page.locator('.diff-table.unified')).toHaveCount(6);
+  await expect(page.locator('.comment-body')).toContainText('AbortSignal');
+  await page.getByRole('textbox', { name: 'Filter files' }).fill('errors.ts');
+  await expect(page.locator('.file-box')).toHaveCount(1);
+  await page.getByRole('textbox', { name: 'Filter files' }).fill('');
+  await page.getByRole('button', { name: /Review changes/ }).click();
+  await page.getByLabel('Review summary').fill('Please address the signal handling before opening a PR.');
+  const download = page.waitForEvent('download');
+  await page.getByRole('button', { name: 'Export Markdown' }).click();
+  expect((await download).suggestedFilename()).toBe('workspace-review.md');
+  await page.getByRole('button', { name: 'Save review', exact: true }).click();
+  await page.getByRole('button', { name: 'Import diff', exact: true }).click();
+  await page.getByRole('textbox', { name: 'Unified diff' }).fill('diff --git a/test.js b/test.js\n--- a/test.js\n+++ b/test.js\n@@ -1 +1 @@\n-old();\n+newFunction("<script>alert(1)</script>");\n');
+  await page.getByRole('button', { name: 'Load diff', exact: true }).click();
+  await expect(page.locator('.file-box')).toHaveCount(1);
+  await expect(page.locator('.code')).toContainText(['old();', '<script>alert(1)</script>']);
+  await expect(page.locator('.comment-card')).toHaveCount(0);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.screenshot({ path: testInfo.outputPath('mobile.png'), fullPage: true });
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  expect(errors).toEqual([]);
+});
+
+test('repository dialog reports invalid paths and imported diff validation is inline', async ({ page }) => {
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Open repository', exact: true }).click();
+  await page.getByLabel('Repository path').fill('/does-not-exist/repository');
+  await page.locator('#repo-form').getByRole('button', { name: 'Open repository', exact: true }).click();
+  await expect(page.locator('#repo-error')).not.toBeEmpty();
+  await page.getByRole('button', { name: 'Cancel', exact: true }).click();
+  await page.getByRole('button', { name: 'Import diff', exact: true }).click();
+  await page.getByRole('textbox', { name: 'Unified diff' }).fill('invalid input');
+  await page.getByRole('button', { name: 'Load diff', exact: true }).click();
+  await expect(page.locator('#import-error')).toContainText('No file changes');
+});
+
+test('opens a real repository and preserves previous review snapshots after refresh', async ({ page }) => {
+  const { mkdtemp, writeFile, rm } = await import('node:fs/promises');
+  const { tmpdir } = await import('node:os');
+  const { join } = await import('node:path');
+  const { execFileSync } = await import('node:child_process');
+  const repo = await mkdtemp(join(tmpdir(), 'review-browser-'));
+  const git = (...args) => execFileSync('git', args, { cwd: repo, stdio: 'ignore' });
+  try {
+    git('init', '-b', 'main'); git('config', 'user.name', 'Review Test'); git('config', 'user.email', 'test@example.invalid');
+    await writeFile(join(repo, 'app.txt'), 'before\n'); git('add', '.'); git('commit', '-m', 'initial');
+    await writeFile(join(repo, 'app.txt'), 'after\n');
+    await page.goto('/');
+    await page.getByRole('button', { name: 'Open repository', exact: true }).click();
+    await page.getByLabel('Repository path').fill(repo);
+    await page.locator('#repo-form').getByRole('button', { name: 'Open repository' }).click();
+    await expect(page.locator('.file-box')).toHaveCount(1);
+    await expect(page.locator('.file-path')).toHaveText('app.txt');
+    await page.getByRole('button', { name: 'Unified', exact: true }).click();
+    await page.getByRole('button', { name: 'Comment on app.txt old line 1', exact: true }).click({ force: true });
+    await page.getByRole('textbox', { name: 'Comment', exact: true }).fill('Keep the old behavior.');
+    await page.getByRole('button', { name: 'Add review comment', exact: true }).click();
+    await writeFile(join(repo, 'app.txt'), 'another change\n');
+    await page.getByRole('button', { name: 'Refresh changes', exact: true }).click();
+    await expect(page.locator('.added-line .code')).toContainText('another change');
+    await expect(page.locator('.comment-card')).toHaveCount(0);
+    await page.getByRole('button', { name: /Review changes/ }).click();
+    await page.getByRole('button', { name: 'Past reviews', exact: true }).click();
+    await page.getByRole('button', { name: 'Open', exact: true }).click();
+    await expect(page.locator('.comment-body')).toHaveText('Keep the old behavior.');
+  } finally { await rm(repo, { recursive: true, force: true }); }
+});
